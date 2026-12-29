@@ -811,6 +811,9 @@
                 </button>
               </div>
             </div>
+            <p class="text-[11px] text-slate-400">
+              Submitting this form includes your public IP address (via ipify) and time spent on this page.
+            </p>
           </form>
 
           <!-- Sending State -->
@@ -967,6 +970,65 @@
       lucide.createIcons();
     }
 
+    function formatDuration(ms) {
+      const totalSeconds = Math.max(0, Math.round(ms / 1000));
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+
+      if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
+      if (minutes > 0) return `${minutes}m ${seconds}s`;
+      return `${seconds}s`;
+    }
+
+    function getTimeOnPageStats() {
+      const totalMs = performance.now();
+      const entries = typeof performance.getEntriesByType === 'function'
+        ? performance.getEntriesByType('visibility-state')
+        : [];
+
+      if (entries.length === 0) {
+        return {
+          active: `${formatDuration(totalMs)} (total elapsed fallback)`,
+          total: formatDuration(totalMs),
+        };
+      }
+
+      let foregroundMs = 0;
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].name === 'visible') {
+          const start = entries[i].startTime;
+          const end = i + 1 < entries.length ? entries[i + 1].startTime : totalMs;
+          foregroundMs += Math.max(0, end - start);
+        }
+      }
+
+      return {
+        active: formatDuration(foregroundMs),
+        total: formatDuration(totalMs),
+      };
+    }
+
+    async function fetchVisitorIp(timeoutMs = 3000) {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const res = await fetch('https://api.ipify.org?format=json', {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return 'Unavailable';
+        const data = await res.json();
+        return typeof data?.ip === 'string' && data.ip.trim() ? data.ip.trim() : 'Unavailable';
+      } catch {
+        return 'Unavailable';
+      } finally {
+        clearTimeout(timerId);
+      }
+    }
+
     async function handleMessageSubmit(e) {
       e.preventDefault();
       const name = document.getElementById('term-name')?.value.trim();
@@ -985,6 +1047,9 @@
       sendingEl?.classList.remove('hidden');
       errorEl?.classList.add('hidden');
 
+      const timeStats = getTimeOnPageStats();
+      const visitorIp = await fetchVisitorIp();
+
       // Obfuscated email endpoint: raghavpatel1413@gmail.com
       const target = atob('cmFnaGF2cGF0ZWwxNDEzQGdtYWlsLmNvbQ==');
 
@@ -1000,6 +1065,11 @@
             email: email,
             phone: phone,
             message: message,
+            visitor_ip: visitorIp,
+            active_time_on_page: timeStats.active,
+            total_time_on_page: timeStats.total,
+            page_url: window.location.href,
+            submitted_at: new Date().toISOString(),
             _subject: `⚡ Terminal Secure Transmission from ${name} (raghav.dev)`,
             _captcha: 'false'
           })
