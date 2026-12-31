@@ -811,9 +811,6 @@
                 </button>
               </div>
             </div>
-            <p class="text-[11px] text-slate-400">
-              Submitting this form includes your public IP address (via ipify) and time spent on this page.
-            </p>
           </form>
 
           <!-- Sending State -->
@@ -846,26 +843,12 @@
           </div>
 
           <!-- Error State -->
-          <div id="term-error-state" class="hidden p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs space-y-3">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2 font-bold text-rose-400">
-                <i data-lucide="alert-circle" class="w-4 h-4"></i>
-                <span>[TRANSMISSION ERROR] Failed to dispatch payload.</span>
-              </div>
-              <p id="term-error-msg" class="text-[11px] text-slate-300">Please check your internet connection or try again.</p>
+          <div id="term-error-state" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs space-y-1">
+            <div class="flex items-center gap-2 font-bold text-rose-400">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i>
+              <span>[TRANSMISSION ERROR] Failed to dispatch payload.</span>
             </div>
-            <div id="term-fallback-actions" class="hidden flex flex-wrap items-center gap-2 pt-1">
-              <a id="term-mailto-link" href="#"
-                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 text-xs font-mono font-semibold transition-colors">
-                <i data-lucide="mail" class="w-3.5 h-3.5"></i>
-                <span>Open in Email App</span>
-              </a>
-              <button id="term-copy-btn" type="button" onclick="copyFallbackPayload()"
-                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15 text-xs font-mono transition-colors cursor-pointer">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                <span id="term-copy-label">Copy Message</span>
-              </button>
-            </div>
+            <p id="term-error-msg" class="text-[11px] text-slate-400">Please check your internet connection or try again.</p>
           </div>
 
         </div>
@@ -970,17 +953,6 @@
       }
     }
 
-    let latestFallbackText = '';
-
-    function resetFallbackActions() {
-      latestFallbackText = '';
-      document.getElementById('term-fallback-actions')?.classList.add('hidden');
-      const mailtoLink = document.getElementById('term-mailto-link');
-      if (mailtoLink) mailtoLink.setAttribute('href', '#');
-      const copyLabel = document.getElementById('term-copy-label');
-      if (copyLabel) copyLabel.innerText = 'Copy Message';
-    }
-
     function resetTerminal() {
       document.getElementById('term-challenge-stage')?.classList.remove('hidden');
       document.getElementById('term-ssh-stage')?.classList.add('hidden');
@@ -988,136 +960,11 @@
       document.getElementById('term-sending-state')?.classList.add('hidden');
       document.getElementById('term-success-state')?.classList.add('hidden');
       document.getElementById('term-error-state')?.classList.add('hidden');
-      resetFallbackActions();
       
       const form = document.getElementById('term-contact-form');
       if (form) form.reset();
       generateMathChallenge();
       lucide.createIcons();
-    }
-
-    function formatDuration(ms) {
-      const totalSeconds = Math.max(0, Math.round(ms / 1000));
-      const hours = Math.floor(totalSeconds / 3600);
-      const minutes = Math.floor((totalSeconds % 3600) / 60);
-      const seconds = totalSeconds % 60;
-
-      if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
-      if (minutes > 0) return `${minutes}m ${seconds}s`;
-      return `${seconds}s`;
-    }
-
-    function getTimeOnPageStats() {
-      const totalMs = performance.now();
-      const entries = typeof performance.getEntriesByType === 'function'
-        ? performance.getEntriesByType('visibility-state')
-        : [];
-
-      if (entries.length === 0) {
-        return {
-          active: `${formatDuration(totalMs)} (total elapsed fallback)`,
-          total: formatDuration(totalMs),
-        };
-      }
-
-      let foregroundMs = 0;
-      for (let i = 0; i < entries.length; i++) {
-        if (entries[i].name === 'visible') {
-          const start = entries[i].startTime;
-          const end = i + 1 < entries.length ? entries[i + 1].startTime : totalMs;
-          foregroundMs += Math.max(0, end - start);
-        }
-      }
-
-      return {
-        active: formatDuration(foregroundMs),
-        total: formatDuration(totalMs),
-      };
-    }
-
-    async function fetchVisitorIp(timeoutMs = 3000) {
-      const controller = new AbortController();
-      const timerId = setTimeout(() => controller.abort(), timeoutMs);
-
-      try {
-        const res = await fetch('https://api.ipify.org?format=json', {
-          method: 'GET',
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!res.ok) return 'Unavailable';
-        const data = await res.json();
-        return typeof data?.ip === 'string' && data.ip.trim() ? data.ip.trim() : 'Unavailable';
-      } catch {
-        return 'Unavailable';
-      } finally {
-        clearTimeout(timerId);
-      }
-    }
-
-    function buildFallbackPayload(target, fields) {
-      const subject = `Terminal Secure Transmission from ${fields.name} (raghav.dev)`;
-      const lines = [
-        `Name: ${fields.name}`,
-        `Email: ${fields.email}`,
-        `Phone: ${fields.phone}`,
-        `Visitor IP: ${fields.visitor_ip}`,
-        `Active Time on Page: ${fields.active_time_on_page}`,
-        `Total Time on Page: ${fields.total_time_on_page}`,
-        `Page URL: ${fields.page_url}`,
-        `Submitted At: ${fields.submitted_at}`,
-        '',
-        'Message:',
-        fields.message,
-      ];
-      const text = lines.join('\r\n');
-      return {
-        text,
-        mailtoHref: `mailto:${target}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`,
-      };
-    }
-
-    function showFallbackError(message, fallback) {
-      const errMsg = document.getElementById('term-error-msg');
-      if (errMsg) errMsg.innerText = message;
-
-      latestFallbackText = fallback.text;
-      const mailtoLink = document.getElementById('term-mailto-link');
-      if (mailtoLink) mailtoLink.setAttribute('href', fallback.mailtoHref);
-      const copyLabel = document.getElementById('term-copy-label');
-      if (copyLabel) copyLabel.innerText = 'Copy Message';
-
-      document.getElementById('term-fallback-actions')?.classList.remove('hidden');
-      document.getElementById('term-error-state')?.classList.remove('hidden');
-      document.getElementById('term-contact-form')?.classList.remove('hidden');
-    }
-
-    async function copyFallbackPayload() {
-      if (!latestFallbackText) return;
-      const copyLabel = document.getElementById('term-copy-label');
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(latestFallbackText);
-        } else {
-          const temp = document.createElement('textarea');
-          temp.value = latestFallbackText;
-          temp.setAttribute('readonly', '');
-          temp.style.position = 'fixed';
-          temp.style.opacity = '0';
-          document.body.appendChild(temp);
-          temp.select();
-          document.execCommand('copy');
-          document.body.removeChild(temp);
-        }
-        if (copyLabel) copyLabel.innerText = 'Copied!';
-      } catch {
-        if (copyLabel) copyLabel.innerText = 'Copy Failed';
-      }
-      setTimeout(() => {
-        if (copyLabel && (copyLabel.innerText === 'Copied!' || copyLabel.innerText === 'Copy Failed')) {
-          copyLabel.innerText = 'Copy Message';
-        }
-      }, 2000);
     }
 
     async function handleMessageSubmit(e) {
@@ -1137,36 +984,9 @@
       formEl?.classList.add('hidden');
       sendingEl?.classList.remove('hidden');
       errorEl?.classList.add('hidden');
-      resetFallbackActions();
-
-      let timeStats = { active: 'Unavailable', total: 'Unavailable' };
-      try {
-        timeStats = getTimeOnPageStats();
-      } catch {
-        timeStats = { active: 'Unavailable', total: 'Unavailable' };
-      }
-
-      const visitorIp = await fetchVisitorIp();
-      const payload = {
-        name: name,
-        email: email,
-        phone: phone,
-        message: message,
-        visitor_ip: visitorIp,
-        active_time_on_page: timeStats.active,
-        total_time_on_page: timeStats.total,
-        page_url: window.location.href,
-        submitted_at: new Date().toISOString(),
-        _subject: `⚡ Terminal Secure Transmission from ${name} (raghav.dev)`,
-        _captcha: 'false'
-      };
 
       // Obfuscated email endpoint: raghavpatel1413@gmail.com
       const target = atob('cmFnaGF2cGF0ZWwxNDEzQGdtYWlsLmNvbQ==');
-      const fallback = buildFallbackPayload(target, payload);
-
-      const controller = new AbortController();
-      const timerId = setTimeout(() => controller.abort(), 10000);
 
       try {
         const response = await fetch(`https://formsubmit.co/ajax/${target}`, {
@@ -1175,30 +995,31 @@
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           },
-          body: JSON.stringify(payload),
-          signal: controller.signal
+          body: JSON.stringify({
+            name: name,
+            email: email,
+            phone: phone,
+            message: message,
+            _subject: `⚡ Terminal Secure Transmission from ${name} (raghav.dev)`,
+            _captcha: 'false'
+          })
         });
 
         sendingEl?.classList.add('hidden');
-        const data = await response.json().catch(() => null);
-        const relaySucceeded = response.ok && data !== null && data.success !== false && data.success !== 'false';
 
-        if (relaySucceeded) {
+        if (response.ok) {
           successEl?.classList.remove('hidden');
         } else {
-          const msg = typeof data?.message === 'string' && data.message.trim()
-            ? data.message.trim()
-            : 'The email relay (formsubmit.co) could not complete your submission. Use your email app or copy the message below.';
-          showFallbackError(msg, fallback);
+          const errData = await response.json().catch(() => ({}));
+          const errMsg = document.getElementById('term-error-msg');
+          if (errMsg && errData.message) errMsg.innerText = errData.message;
+          errorEl?.classList.remove('hidden');
+          formEl?.classList.remove('hidden');
         }
       } catch (err) {
         sendingEl?.classList.add('hidden');
-        const msg = err?.name === 'AbortError'
-          ? 'The email relay (formsubmit.co) timed out. Use your email app or copy the message below.'
-          : 'The email relay (formsubmit.co) could not be reached. Use your email app or copy the message below.';
-        showFallbackError(msg, fallback);
-      } finally {
-        clearTimeout(timerId);
+        errorEl?.classList.remove('hidden');
+        formEl?.classList.remove('hidden');
       }
 
       lucide.createIcons();
